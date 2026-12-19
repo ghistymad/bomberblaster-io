@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BLAST.IO — Bomberman P2P</title>
+  <title>BLAST.IO</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     :root {
@@ -40,22 +40,9 @@
     .screen { display: none; width: 100vw; height: 100vh; padding: 14px; }
     .screen.active { display: grid; place-items: center; }
 
-    /* Menu sem cantos arredondados */
-    #menu-screen,
-    #menu-screen .card,
-    #menu-screen .btn,
-    #menu-screen input,
-    #menu-screen .tabs,
-    #menu-screen .tab,
-    #menu-screen .invite-box,
-    #menu-screen .preview-stage,
-    #menu-screen .preview-name,
-    #menu-screen .swatch,
-    #menu-screen .chip-btn,
-    #menu-screen kbd,
-    #menu-screen .badge {
-      border-radius: 0 !important;
-    }
+    /* Padronização: todas as interfaces com o mesmo estilo (cantos retos) */
+    * { border-radius: 0 !important; }
+    .dot { border-radius: 50% !important; }
 
     .menu-shell {
       width: min(860px, 100%);
@@ -395,6 +382,44 @@
     }
     .hidden { display: none !important; }
     .status-msg { color: var(--muted); font-size: 12px; min-height: 16px; }
+    #menu-screen.active { display: flex; overflow-y: auto; }
+    .menu-shell { margin: auto; width: min(920px, 100%); }
+    #game-screen { overflow: hidden; }
+    #game-screen.active { display: block; }
+    .screen { height: 100dvh; }
+    .btn { min-height: 40px; }
+    .btn.small { min-height: 32px; }
+    .btn.big { padding: 15px; font-size: 16px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+    .row.nowrap { flex-wrap: nowrap; }
+    .row.between { justify-content: space-between; flex-wrap: nowrap; }
+    input[type="text"], input[type="number"], select { min-height: 40px; }
+    .field input[type="text"] { width: 100%; }
+    select {
+      background: rgba(11, 16, 20, 0.92); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 10px; font-size: 13px; font-weight: 600; outline: none; min-height: 32px;
+    }
+    select:focus { border-color: var(--accent); }
+    .num-row select { width: 120px; }
+    .num-row input { min-height: 32px; border-radius: 0 !important; }
+    .editor-box.full { grid-column: 1 / -1; }
+    @media (max-width: 560px) { .editor-grid { grid-template-columns: 1fr; } }
+    .list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+      background: rgba(11, 16, 20, 0.85); border: 1px solid var(--border); font-size: 13px;
+    }
+    .list-item .meta { display: flex; flex-direction: column; min-width: 0; }
+    .list-item .meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-item .meta small { color: var(--muted); }
+    .empty { color: var(--muted); font-size: 12px; padding: 14px; text-align: center; border: 1px dashed var(--border); }
+    .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #64748b; }
+    .dot.on { background: #22c55e; }
+    .dot.play { background: #facc15; }
+    .game-shell { grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+    .hud-top { align-self: start; }
+    .arena-stage { display: flex; align-items: center; justify-content: center; min-height: 0; }
+    canvas#game-canvas { outline: 3px solid rgba(15, 23, 42, 0.55); box-shadow: var(--shadow); }
   </style>
 </head>
 <body class="grass-bg">
@@ -404,46 +429,53 @@
         <div class="card">
           <div class="brand">
             <h1 class="logo">BLAST.IO</h1>
-            <span class="badge">BOMBERMAN P2P</span>
+            <span id="pad-status" class="badge hidden">🎮 CONTROLE</span>
           </div>
-          <p class="subtitle">Online 1v1 sem bots com seu amigo ou Solo vs Bots.</p>
 
           <div class="field">
             <label for="player-name">Seu apelido</label>
-            <div class="row">
+            <div class="row nowrap">
               <input id="player-name" type="text" maxlength="14" placeholder="Ex: Bomber" />
               <button id="random-name-btn" type="button" class="btn ghost">Sortear</button>
             </div>
           </div>
 
-          <div class="tabs">
-            <button type="button" class="tab active" data-mode="online">Online (1v1 Amigo)</button>
-            <button type="button" class="tab" data-mode="solo">Solo vs Bots</button>
-          </div>
+          <button id="start-solo-btn" type="button" class="btn primary full big">🤖 Jogar com Bots</button>
 
-          <div id="online-panel" class="panel active">
-            <div class="row">
-              <button id="open-room-editor-btn" type="button" class="btn primary">Criar Sala</button>
-              <input id="room-code-input" type="text" maxlength="8" placeholder="Código" />
-              <button id="join-room-btn" type="button" class="btn orange">Entrar</button>
-            </div>
-            <div id="invite-box" class="invite-box hidden">
-              <div class="row">
-                <input id="invite-url" type="text" readonly />
-                <button id="copy-url-btn" type="button" class="btn small">Copiar Link</button>
-              </div>
+          <div class="field" style="margin-top:14px">
+            <label for="room-code-input">Jogar online</label>
+            <div class="row nowrap">
+              <button id="open-room-editor-btn" type="button" class="btn orange">Criar Sala</button>
+              <input id="room-code-input" type="text" maxlength="8" placeholder="Código da sala" />
+              <button id="join-room-btn" type="button" class="btn primary">Entrar</button>
             </div>
             <div id="net-status" class="status-msg"></div>
           </div>
 
-          <div id="solo-panel" class="panel">
-            <button id="start-solo-btn" type="button" class="btn primary full">Jogar Agora vs 3 Bots</button>
+          <div class="tabs">
+            <button type="button" class="tab active" data-tab="servers">Servidores</button>
+            <button type="button" class="tab" data-tab="friends">Amigos</button>
           </div>
 
-          <div class="controls-hint">
-            <span><kbd>WASD</kbd> / <kbd>Setas</kbd> Mover</span>
-            <span><kbd>Espaço</kbd> Bomba</span>
-            <span><kbd>E</kbd> / <kbd>Shift</kbd> Detonar Remota</span>
+          <div id="servers-panel" class="panel active">
+            <div class="row between">
+              <span id="lobby-status" class="status-msg">Conectando ao lobby…</span>
+              <button id="refresh-btn" type="button" class="btn small ghost">↻ Atualizar</button>
+            </div>
+            <div id="server-list" class="list"></div>
+          </div>
+
+          <div id="friends-panel" class="panel">
+            <div class="row nowrap">
+              <input id="my-id" type="text" readonly />
+              <button id="copy-id-btn" type="button" class="btn small">Copiar</button>
+            </div>
+            <div class="status-msg">Este é o seu ID. Passe para seus amigos.</div>
+            <div class="row nowrap">
+              <input id="friend-id-input" type="text" maxlength="6" placeholder="ID do amigo" />
+              <button id="add-friend-btn" type="button" class="btn small primary">Adicionar</button>
+            </div>
+            <div id="friend-list" class="list"></div>
           </div>
         </div>
 
@@ -472,32 +504,48 @@
     <div id="room-editor-modal" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-head">
-          <h2>Editor de Sala</h2>
-          <div class="row">
-            <button id="preset-classic-btn" type="button" class="btn small ghost">Clássico Padrão</button>
-            <button id="close-editor-btn" type="button" class="btn small danger">Cancelar</button>
-          </div>
+          <h2>Criar Sala</h2>
+          <button id="close-editor-btn" type="button" class="btn small danger">Cancelar</button>
         </div>
 
         <div class="editor-grid">
+          <div class="editor-box full">
+            <h3>Sala</h3>
+            <div class="field">
+              <label for="cfg-room-name">Nome da sala</label>
+              <input id="cfg-room-name" type="text" maxlength="24" placeholder="Ex: Sala do João" />
+            </div>
+            <div class="editor-grid" style="margin:0">
+              <div class="field" style="margin:0">
+                <label for="cfg-visibility">Mostrar na lista de servidores</label>
+                <select id="cfg-visibility" style="width:100%"><option value="public">Sim — sala pública</option><option value="private">Não — sala privada</option></select>
+              </div>
+              <div class="field" style="margin:0">
+                <label for="cfg-room-pw">Senha (opcional)</label>
+                <input id="cfg-room-pw" type="text" maxlength="12" placeholder="Sem senha" />
+              </div>
+            </div>
+          </div>
+
           <div class="editor-box">
-            <h3>Partida & Jogadores</h3>
+            <h3>Partida</h3>
             <div class="num-row"><span>Tempo (seg)</span><input id="cfg-time" type="number" min="30" max="600" /></div>
             <div class="num-row"><span>Vidas iniciais</span><input id="cfg-lives" type="number" min="1" max="5" /></div>
             <div class="num-row"><span>Velocidade inicial</span><input id="cfg-start-speed" type="number" min="1.8" max="6" step="0.2" /></div>
             <div class="num-row"><span>Escudo (seg)</span><input id="cfg-shield-sec" type="number" min="1" max="20" step="0.5" /></div>
+            <div class="num-row"><span>Morte súbita</span><select id="cfg-sudden"><option value="1">Ligada</option><option value="0">Desligada</option></select></div>
           </div>
 
           <div class="editor-box">
-            <h3>Spawn & Limites de Buffs</h3>
+            <h3>Limites e Buffs</h3>
             <div class="num-row"><span>Chance de buff (%)</span><input id="cfg-buff-chance" type="number" min="5" max="100" /></div>
             <div class="num-row"><span>Máx. Bombas</span><input id="cfg-max-bombs" type="number" min="1" max="10" /></div>
             <div class="num-row"><span>Máx. Alcance Fogo</span><input id="cfg-max-fire" type="number" min="1" max="8" /></div>
             <div class="num-row"><span>Máx. Velocidade</span><input id="cfg-max-speed" type="number" min="3" max="10" step="0.5" /></div>
           </div>
 
-          <div class="editor-box" style="grid-column: 1 / -1;">
-            <h3>Quantidade / Peso de Cada Buff no Mapa</h3>
+          <div class="editor-box full">
+            <h3>Peso de cada buff no mapa</h3>
             <div class="editor-grid" style="margin-bottom:0">
               <div class="num-row"><span>💣 Bomba+</span><input id="cfg-w-bomb" type="number" min="0" max="20" /></div>
               <div class="num-row"><span>🔥 Fogo+</span><input id="cfg-w-fire" type="number" min="0" max="20" /></div>
@@ -508,7 +556,10 @@
           </div>
         </div>
 
-        <button id="confirm-create-room-btn" type="button" class="btn primary full">Criar Sala e Gerar Link</button>
+        <div class="row nowrap">
+          <button id="preset-classic-btn" type="button" class="btn ghost">Restaurar padrão</button>
+          <button id="confirm-create-room-btn" type="button" class="btn primary" style="flex:1">Criar Sala</button>
+        </div>
       </div>
     </div>
 
@@ -516,7 +567,8 @@
       <div class="game-shell">
         <header class="hud-top">
           <div class="hud-left">
-            <span id="hud-room" class="room-pill">SOLO</span>
+            <button id="leave-btn" type="button" class="btn small danger">Sair</button>
+            <span id="hud-room" class="room-pill">VS BOTS</span>
           </div>
           <div id="hud-timer" class="timer-clean">03:00</div>
           <div class="hud-right">
@@ -526,16 +578,13 @@
               <button id="admin-kick-btn" type="button" class="btn small ghost">Kickar</button>
               <button id="admin-ban-btn" type="button" class="btn small danger">Banir</button>
             </div>
-            <button id="leave-btn" type="button" class="btn small danger">Sair</button>
           </div>
         </header>
 
-        <div id="hud-players" class="hud-players"></div>
 
-        <div class="arena-stage">
-          <div class="arena-zoom">
-            <canvas id="game-canvas" width="720" height="624"></canvas>
-          </div>
+
+        <div id="arena-stage" class="arena-stage">
+          <canvas id="game-canvas" width="720" height="624"></canvas>
         </div>
 
         <div id="vs-banner" class="vs-banner">
@@ -546,7 +595,12 @@
 
         <div id="waiting-banner" class="overlay hidden">
           <h2>Esperando por oponentes</h2>
+          <div id="waiting-room-name" class="status-msg"></div>
           <div id="waiting-code" class="room-code-big"></div>
+          <div class="row nowrap" style="width:min(460px,100%)">
+            <input id="waiting-link" type="text" readonly />
+            <button id="waiting-copy-btn" type="button" class="btn small">Copiar Link</button>
+          </div>
           <button id="waiting-leave-btn" type="button" class="btn small danger">Sair</button>
         </div>
 
@@ -571,9 +625,10 @@
     const PREFIX = 'blastio-p2p-v6-';
     const STORAGE_KEY = 'blastio_profile_v6';
     const WINDOW_TAG = 'BLASTIO_PROFILE:';
+    const LOBBY_ID = PREFIX + 'LOBBY-HUB';
 
     const CLASSIC_PRESET = {
-      time: 180, lives: 1, startSpeed: 3.4, shieldSec: 5,
+      time: 180, lives: 1, startSpeed: 3.4, shieldSec: 5, suddenDeath: true,
       buffChance: 75, maxBombs: 6, maxFire: 5, maxSpeed: 7.2,
       weights: { bomb: 5, fire: 5, speed: 4, shield: 3, remote: 2 },
     };
@@ -603,7 +658,7 @@
     let roomConfig = structuredClone(CLASSIC_PRESET);
 
     function loadProfile() {
-      const defaults = { name: 'Jogador', color: COLORS[0], hat: 'crown', outline: OUTLINES[0].id };
+      const defaults = { name: 'Jogador', color: COLORS[0], hat: 'crown', outline: OUTLINES[0].id, pid: generateRoomCode(6) };
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) return { ...defaults, ...JSON.parse(raw) };
@@ -655,6 +710,7 @@
       $('cfg-w-bomb').value = cfg.weights.bomb; $('cfg-w-fire').value = cfg.weights.fire;
       $('cfg-w-speed').value = cfg.weights.speed; $('cfg-w-shield').value = cfg.weights.shield;
       $('cfg-w-remote').value = cfg.weights.remote;
+      $('cfg-sudden').value = cfg.suddenDeath === false ? '0' : '1';
     }
 
     function readEditorInputs() {
@@ -663,7 +719,7 @@
         return Number.isNaN(v) ? fb : Math.min(max, Math.max(min, v));
       };
       return {
-        time: num('cfg-time', 180, 30, 600), lives: num('cfg-lives', 1, 1, 5),
+        time: num('cfg-time', 180, 30, 600), lives: num('cfg-lives', 1, 1, 5), suddenDeath: $('cfg-sudden').value === '1',
         startSpeed: num('cfg-start-speed', 3.4, 1.8, 6), shieldSec: num('cfg-shield-sec', 5, 1, 20),
         buffChance: num('cfg-buff-chance', 75, 0, 100), maxBombs: num('cfg-max-bombs', 6, 1, 10),
         maxFire: num('cfg-max-fire', 5, 1, 8), maxSpeed: num('cfg-max-speed', 7.2, 3, 10),
@@ -694,10 +750,12 @@
       }
       c.fillStyle = color; c.strokeStyle = outline || '#090d16'; c.lineWidth = 4;
       c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.stroke();
-      c.fillStyle = '#fff'; c.strokeStyle = '#090d16'; c.lineWidth = 2;
-      c.beginPath(); c.arc(-r * 0.28, -r * 0.06, r * 0.21, 0, Math.PI * 2); c.arc(r * 0.28, -r * 0.06, r * 0.21, 0, Math.PI * 2); c.fill(); c.stroke();
-      c.fillStyle = '#0f172a';
-      c.beginPath(); c.arc(-r * 0.24, -r * 0.04, r * 0.1, 0, Math.PI * 2); c.arc(r * 0.32, -r * 0.04, r * 0.1, 0, Math.PI * 2); c.fill();
+      for (const sx of [-1, 1]) {
+        c.fillStyle = '#fff'; c.strokeStyle = '#090d16'; c.lineWidth = 2;
+        c.beginPath(); c.arc(sx * r * 0.28, -r * 0.06, r * 0.21, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#0f172a';
+        c.beginPath(); c.arc(sx * r * 0.28 + r * 0.04, -r * 0.04, r * 0.1, 0, Math.PI * 2); c.fill();
+      }
       if (hat === 'crown') {
         c.fillStyle = '#facc15'; c.strokeStyle = '#090d16'; c.lineWidth = 2.5;
         c.beginPath(); c.moveTo(-r*0.55,-r*0.72); c.lineTo(-r*0.45,-r*1.25); c.lineTo(-r*0.15,-r*0.92); c.lineTo(0,-r*1.32); c.lineTo(r*0.15,-r*0.92); c.lineTo(r*0.45,-r*1.25); c.lineTo(r*0.55,-r*0.72); c.closePath(); c.fill(); c.stroke();
@@ -718,38 +776,90 @@
         this.peer = null; this.conn = null; this.role = null;
         this.onOpen = null; this.onData = null; this.onClose = null; this.onError = null;
       }
-      host(code, helloPayload) {
+      host(code, hello) {
         this.role = 'host'; this._cleanup();
-        this.peer = new Peer(PREFIX + code.toUpperCase());
-        this.peer.on('open', () => this.onOpen?.({ role: 'host', code }));
-        this.peer.on('connection', (conn) => { this.conn = conn; this._bindConn(helloPayload); });
-        this.peer.on('error', (err) => this.onError?.(err));
+        const peer = this.peer = new Peer(PREFIX + code.toUpperCase());
+        peer.on('open', () => this.onOpen?.({ role: 'host', code }));
+        peer.on('connection', (conn) => {
+          if (this.conn && this.conn.open) { // sala cheia
+            conn.on('open', () => { conn.send({ type: 'full' }); setTimeout(() => conn.close(), 300); });
+            return;
+          }
+          this.conn = conn; this._bindConn(conn, hello);
+        });
+        peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } });
+        peer.on('error', (err) => this.onError?.(err));
       }
-      join(code, helloPayload) {
+      join(code, hello) {
         this.role = 'guest'; this._cleanup();
-        this.peer = new Peer();
-        this.peer.on('open', () => {
-          this.conn = this.peer.connect(PREFIX + code.toUpperCase(), { reliable: true });
-          this._bindConn(helloPayload);
-        });
-        this.peer.on('error', (err) => this.onError?.(err));
+        const peer = this.peer = new Peer();
+        peer.on('open', () => { this.conn = peer.connect(PREFIX + code.toUpperCase(), { reliable: true }); this._bindConn(this.conn, hello); });
+        peer.on('error', (err) => this.onError?.(err));
       }
-      _bindConn(helloPayload) {
-        this.conn.on('open', () => {
-          this.send({ type: 'hello', ...helloPayload });
-          this.onOpen?.({ role: this.role, connected: true });
-        });
-        this.conn.on('data', (msg) => this.onData?.(msg));
-        this.conn.on('close', () => this.onClose?.());
-        this.conn.on('error', (err) => this.onError?.(err));
+      _bindConn(conn, hello) {
+        conn.on('open', () => { this.send({ type: 'hello', ...hello }); this.onOpen?.({ role: this.role, connected: true }); });
+        conn.on('data', (msg) => { if (conn === this.conn) this.onData?.(msg); });
+        conn.on('close', () => { if (conn === this.conn) { this.conn = null; this.onClose?.(); } });
+        conn.on('error', (err) => this.onError?.(err));
       }
       send(payload) { if (this.conn && this.conn.open) this.conn.send(payload); }
+      kick() { const c = this.conn; this.conn = null; setTimeout(() => { try { c?.close(); } catch {} }, 200); }
       _cleanup() {
-        if (this.conn) { try { this.conn.close(); } catch {} }
-        if (this.peer) { try { this.peer.destroy(); } catch {} }
-        this.conn = null; this.peer = null;
+        const c = this.conn, p = this.peer; this.conn = null; this.peer = null;
+        try { c?.close(); } catch {}
+        try { p?.destroy(); } catch {}
       }
       disconnect() { this.role = null; this._cleanup(); }
+    }
+
+    // Lobby descentralizado: o primeiro jogador a abrir vira o "hub" (registro de salas/presença).
+    // Se o hub fechar, outro jogador assume sozinho em poucos segundos.
+    class Lobby {
+      constructor(getPresence) {
+        this.getPresence = getPresence; this.peer = null; this.hubConn = null; this.isHub = false;
+        this.registry = new Map(); this.players = []; this.updated = 0; this.onUpdate = null;
+        setInterval(() => this.beat(), 5000);
+        this.start();
+      }
+      start() {
+        clearTimeout(this.retry); this._drop(); this.isHub = false;
+        if (typeof Peer === 'undefined') return;
+        try {
+          const p = this.peer = new Peer(LOBBY_ID);
+          p.on('open', () => { this.isHub = true; p.on('connection', (c) => this._hubClient(c)); this.beat(); });
+          p.on('disconnected', () => { if (this.isHub && !p.destroyed) { try { p.reconnect(); } catch {} } });
+          p.on('error', (e) => { if (e.type === 'unavailable-id') { try { p.destroy(); } catch {} this._asClient(); } else this._later(); });
+        } catch { this._later(); }
+      }
+      _asClient() {
+        const p = this.peer = new Peer();
+        p.on('open', () => {
+          const c = this.hubConn = p.connect(LOBBY_ID, { reliable: true });
+          c.on('open', () => this.beat());
+          c.on('data', (m) => { if (m.type === 'list') this._apply(m); });
+          c.on('close', () => this._later());
+          setTimeout(() => { if (this.hubConn === c && !c.open) this._later(); }, 8000);
+        });
+        p.on('error', () => this._later());
+      }
+      _hubClient(c) {
+        c.on('data', (m) => {
+          if (m.type === 'presence' && m.p?.pid) { this.registry.set(m.p.pid, { ...m.p, seen: Date.now() }); c.send({ type: 'list', ...this._snapshot() }); }
+        });
+      }
+      _snapshot() {
+        const now = Date.now();
+        for (const [k, v] of this.registry) if (now - v.seen > 14000) this.registry.delete(k);
+        return { players: [...this.registry.values()].map(({ seen, ...r }) => r) };
+      }
+      beat() {
+        const p = this.getPresence(); if (!p) return;
+        if (this.isHub) { this.registry.set(p.pid, { ...p, seen: Date.now() }); this._apply(this._snapshot()); }
+        else if (this.hubConn?.open) this.hubConn.send({ type: 'presence', p });
+      }
+      _apply(m) { this.players = m.players || []; this.updated = Date.now(); this.onUpdate?.(); }
+      _later() { clearTimeout(this.retry); this.retry = setTimeout(() => this.start(), 1500 + Math.random() * 2500); }
+      _drop() { const p = this.peer; this.peer = null; this.hubConn = null; try { p?.destroy(); } catch {} }
     }
 
     function createMap(cfg, seed = Date.now()) {
@@ -863,7 +973,7 @@
         const col = p.moving ? Math.round(p.x / TILE - 0.5) : p.col;
         const row = p.moving ? Math.round(p.y / TILE - 0.5) : p.row;
         if (this.bombs.some((b) => b.col === col && b.row === row)) return;
-        this.bombs.push({ ownerId: p.id, col, row, range: p.flameRange, timer: 2.3, remote: p.hasRemote, remoteLife: 12.0 });
+        this.bombs.push({ ownerId: p.id, col, row, range: p.flameRange, timer: 2.3, remote: p.hasRemote && !p.isBot, remoteLife: 12.0 });
       }
 
       detonateOldestBomb(ownerId) {
@@ -894,7 +1004,7 @@
       step(dt, isSolo = false) {
         if (!this.isHost || this.gameOver || this.paused) return;
         this.timeLeft = Math.max(0, this.timeLeft - dt);
-        if (this.timeLeft < 30) {
+        if (this.cfg.suddenDeath !== false && this.timeLeft < 30) {
           this.suddenDeathTick += dt;
           if (this.suddenDeathTick >= 1.2) {
             this.suddenDeathTick = 0;
@@ -920,12 +1030,7 @@
           }
           if (p.isBot) {
             p.aiTimer -= dt;
-            if (p.aiTimer <= 0 && !p.moving) {
-              p.aiTimer = 0.25 + Math.random() * 0.25;
-              const valid = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dc, dr]) => this._canEnterTile(p.col + dc, p.row + dr));
-              if (valid.length) { const [dc, dr] = valid[Math.floor(Math.random() * valid.length)]; this._tryStartStep(p, dc, dr); }
-              if (Math.random() < 0.22) this.placeBomb(p);
-            }
+            if (p.aiTimer <= 0 && !p.moving) { p.aiTimer = 0.08 + Math.random() * 0.1; this._botThink(p); }
           }
         }
         for (let i = this.bombs.length - 1; i >= 0; i--) {
@@ -951,6 +1056,80 @@
         if (alive.length <= 1 || this.timeLeft <= 0) {
           this.gameOver = true; this.winner = alive[0] ? alive[0].name : 'Empate';
         }
+      }
+
+      // ---- IA dos bots: mapa de perigo + BFS de fuga/perseguição ----
+      _blast(b) {
+        const cells = [[b.col, b.row]];
+        for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          for (let i = 1; i <= b.range; i++) {
+            const c = b.col + dc * i, r = b.row + dr * i;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS || this.grid[r][c] === 1) break;
+            cells.push([c, r]);
+            if (this.grid[r][c] === 2) break;
+          }
+        }
+        return cells;
+      }
+
+      _danger(extra) {
+        const bombs = extra ? [...this.bombs, extra] : this.bombs;
+        const t = bombs.map((b) => (b.remote ? 0.6 : b.timer));
+        for (let pass = 0; pass < 2; pass++) {
+          for (let k = 0; k < bombs.length; k++) for (let j = 0; j < bombs.length; j++) {
+            if (k !== j && t[j] < t[k] && this._blast(bombs[j]).some(([c, r]) => c === bombs[k].col && r === bombs[k].row)) t[k] = t[j];
+          }
+        }
+        const d = new Map();
+        for (const f of this.flames) d.set(`${f.col},${f.row}`, 0);
+        bombs.forEach((b, i) => this._blast(b).forEach(([c, r]) => {
+          const k = `${c},${r}`; d.set(k, Math.min(d.get(k) ?? 99, t[i]));
+        }));
+        return d;
+      }
+
+      _bfs(p, danger, goal) {
+        const spd = 1 / p.moveTilesPerSec, seen = new Set([`${p.col},${p.row}`]);
+        const q = [{ c: p.col, r: p.row, t: 0, first: null }];
+        for (let i = 0; i < q.length; i++) {
+          const n = q[i];
+          if (n.first && goal(n.c, n.r)) return n.first;
+          for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const c = n.c + dc, r = n.r + dr, k = `${c},${r}`, t = n.t + spd;
+            if (seen.has(k) || !this._canEnterTile(c, r)) continue;
+            const d = danger.get(k);
+            if (d !== undefined && t > d - 0.15) continue;
+            seen.add(k); q.push({ c, r, t, first: n.first || [dc, dr] });
+          }
+        }
+        return null;
+      }
+
+      _botThink(p) {
+        const danger = this._danger(), here = `${p.col},${p.row}`;
+        const safe = (c, r) => !danger.has(`${c},${r}`);
+        const go = (s) => { if (s) this._tryStartStep(p, s[0], s[1]); return !!s; };
+        const dist = (o, c, r) => Math.abs(o.col - c) + Math.abs(o.row - r);
+        if (danger.has(here) && go(this._bfs(p, danger, safe))) return;
+        const foes = this.players.filter((o) => o !== p && o.alive);
+        const foe = foes.reduce((b, o) => (!b || dist(o, p.col, p.row) < dist(b, p.col, p.row) ? o : b), null);
+        const softAdj = (c, r) => [[1,0],[-1,0],[0,1],[0,-1]].some(([dc, dr]) => this.grid[r + dr]?.[c + dc] === 2);
+        const own = this.bombs.filter((b) => b.ownerId === p.id).length;
+        if (safe(p.col, p.row) && own < Math.min(p.maxBombs, 2) && !this.bombs.some((b) => b.col === p.col && b.row === p.row)) {
+          const nearFoe = foe && dist(foe, p.col, p.row) <= p.flameRange + 1 && (foe.col === p.col || foe.row === p.row || dist(foe, p.col, p.row) <= 2);
+          if (nearFoe || (softAdj(p.col, p.row) && Math.random() < 0.7)) {
+            const test = this._danger({ col: p.col, row: p.row, range: p.flameRange, timer: 2.3, remote: false });
+            const esc = this._bfs(p, test, (c, r) => !test.has(`${c},${r}`));
+            if (esc) { this.placeBomb(p); go(esc); return; } // só põe bomba se houver rota de fuga
+          }
+        }
+        let s = this._bfs(p, danger, (c, r) => this.powerups[`${c},${r}`] && safe(c, r));
+        if (!s && Math.random() > 0.1) s = this._bfs(p, danger, (c, r) => safe(c, r) && (softAdj(c, r) || (foe && dist(foe, c, r) <= 2)));
+        if (!s) {
+          const opts = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dc, dr]) => this._canEnterTile(p.col + dc, p.row + dr) && safe(p.col + dc, p.row + dr));
+          if (opts.length) s = opts[Math.floor(Math.random() * opts.length)];
+        }
+        go(s);
       }
 
       getSnapshot() {
@@ -1041,6 +1220,35 @@
 
     const keys = new Set();
     let localBombEdge = false, localDetonateEdge = false;
+    let roomMeta = { name: '', isPublic: true, password: '' }, currentRoomName = '', joinTimer = null, guestPid = '';
+
+    // Gamepad: analógico esquerdo/direcional = mover; A/X = bomba; B/Y/RB/RT = detonar
+    let padPrev = { bomb: false, det: false };
+    function pollPad() {
+      const out = { up: false, down: false, left: false, right: false, bomb: false, det: false };
+      const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
+      if (!gp) return out;
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, b = (i) => !!gp.buttons[i]?.pressed;
+      out.left = ax < -0.5 || b(14); out.right = ax > 0.5 || b(15); out.up = ay < -0.5 || b(12); out.down = ay > 0.5 || b(13);
+      out.bomb = b(0) || b(2); out.det = b(1) || b(3) || b(5) || b(7);
+      return out;
+    }
+    window.addEventListener('gamepadconnected', () => $('pad-status').classList.remove('hidden'));
+    window.addEventListener('gamepaddisconnected', () => {
+      if (![...(navigator.getGamepads?.() || [])].some((g) => g && g.connected)) $('pad-status').classList.add('hidden');
+    });
+
+    // Centraliza e ajusta a arena ao espaço disponível
+    let arenaKey = '';
+    function fitArena() {
+      const st = $('arena-stage'), w = st.clientWidth, h = st.clientHeight;
+      if (!w || !h || `${w}x${h}` === arenaKey) return;
+      arenaKey = `${w}x${h}`;
+      const s = Math.min((w - 8) / (COLS * TILE), (h - 8) / (ROWS * TILE));
+      gameCanvas.style.width = Math.floor(COLS * TILE * s) + 'px';
+      gameCanvas.style.height = Math.floor(ROWS * TILE * s) + 'px';
+    }
+    window.addEventListener('resize', () => { arenaKey = ''; });
 
     $('player-name').value = profile.name;
     $('player-name').addEventListener('input', (e) => {
@@ -1074,12 +1282,81 @@
     });
     saveProfile();
 
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    let friends = [];
+    try { friends = JSON.parse(localStorage.getItem('blastio_friends') || '[]'); } catch {}
+    const saveFriends = () => { try { localStorage.setItem('blastio_friends', JSON.stringify(friends)); } catch {} };
+    async function copyText(text, btn, label) {
+      try { await navigator.clipboard.writeText(text); btn.textContent = 'Copiado!'; setTimeout(() => (btn.textContent = label), 1500); } catch {}
+    }
+
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active')); tab.classList.add('active');
-        const isOnline = tab.dataset.mode === 'online';
-        $('online-panel').classList.toggle('active', isOnline); $('solo-panel').classList.toggle('active', !isOnline);
+        document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
+        $('servers-panel').classList.toggle('active', tab.dataset.tab === 'servers');
+        $('friends-panel').classList.toggle('active', tab.dataset.tab === 'friends');
       });
+    });
+    $('my-id').value = profile.pid;
+    $('copy-id-btn').addEventListener('click', () => copyText(profile.pid, $('copy-id-btn'), 'Copiar'));
+    $('add-friend-btn').addEventListener('click', () => {
+      const id = $('friend-id-input').value.trim().toUpperCase();
+      if (!id || id === profile.pid || friends.some((f) => f.pid === id)) return;
+      friends.push({ pid: id, name: lobby.players.find((p) => p.pid === id)?.name || 'Amigo' });
+      saveFriends(); $('friend-id-input').value = ''; renderLobby();
+    });
+
+    function getPresence() {
+      const inGame = $('game-screen').classList.contains('active');
+      const status = !inGame ? 'menu' : mode === 'solo' ? 'solo' : 'room';
+      const hosting = inGame && mode === 'host';
+      return {
+        pid: profile.pid, name: profile.name, status, role: status === 'room' ? mode : null,
+        room: status === 'room' ? currentRoomCode : null,
+        roomName: status === 'room' ? (hosting ? roomMeta.name : currentRoomName) : '',
+        pub: hosting && roomMeta.isPublic, locked: hosting && !!roomMeta.password,
+        full: status === 'room' && (mode === 'guest' || opponentConnected),
+      };
+    }
+    const lobby = new Lobby(getPresence);
+
+    function renderLobby() {
+      const byPid = new Map(lobby.players.map((p) => [p.pid, p]));
+      const rooms = lobby.players.filter((p) => p.role === 'host' && p.pub && p.pid !== profile.pid);
+      $('server-list').innerHTML = rooms.length ? rooms.map((p) => `
+        <div class="list-item">
+          <div class="meta"><b>${p.locked ? '🔒 ' : ''}${esc(p.roomName || 'Sala')}</b><small>Host: ${esc(p.name)} • ${p.full ? '2/2' : '1/2'}</small></div>
+          <div class="row nowrap">
+            <button type="button" class="btn small ghost" data-addfriend="${esc(p.pid)}" data-name="${esc(p.name)}" title="Adicionar aos amigos">＋</button>
+            <button type="button" class="btn small primary" ${p.full ? 'disabled' : ''} data-join="${esc(p.room)}">${p.full ? 'Cheia' : 'Entrar'}</button>
+          </div>
+        </div>`).join('') : '<div class="empty">Nenhuma sala pública agora. Crie a sua!</div>';
+
+      friends.forEach((f) => { const p = byPid.get(f.pid); if (p && p.name !== f.name) { f.name = p.name; saveFriends(); } });
+      $('friend-list').innerHTML = friends.length ? friends.map((f) => {
+        const p = byPid.get(f.pid);
+        const st = !p ? ['', 'Offline'] : p.status === 'menu' ? ['on', 'Online'] : p.status === 'solo' ? ['play', 'Jogando (solo)'] : ['play', `Jogando • ${esc(p.roomName || 'sala')}`];
+        const canJoin = p && p.status === 'room' && p.room && !p.full;
+        return `<div class="list-item">
+          <div class="meta"><b>${esc(f.name)}</b><small><span class="dot ${st[0]}"></span>${st[1]} • ${esc(f.pid)}</small></div>
+          <div class="row nowrap">${canJoin ? `<button type="button" class="btn small primary" data-join="${esc(p.room)}">Entrar</button>` : ''}
+          <button type="button" class="btn small ghost" data-rmfriend="${esc(f.pid)}">✕</button></div></div>`;
+      }).join('') : '<div class="empty">Sem amigos ainda. Adicione pelo ID ou pelo ＋ na lista de salas.</div>';
+    }
+    lobby.onUpdate = renderLobby; renderLobby();
+    $('refresh-btn').addEventListener('click', () => lobby.beat());
+    setInterval(() => {
+      $('lobby-status').textContent = typeof Peer === 'undefined' ? 'Sem conexão com o servidor online'
+        : !lobby.updated ? 'Conectando ao lobby…' : Date.now() - lobby.updated > 12000 ? 'Reconectando ao lobby…' : 'Atualiza sozinho a cada 5s';
+    }, 1000);
+
+    document.addEventListener('click', (e) => {
+      const j = e.target.closest('[data-join]');
+      if (j && !j.disabled) { joinRoom(j.dataset.join); return; }
+      const a = e.target.closest('[data-addfriend]');
+      if (a) { if (!friends.some((f) => f.pid === a.dataset.addfriend)) { friends.push({ pid: a.dataset.addfriend, name: a.dataset.name }); saveFriends(); renderLobby(); } return; }
+      const r = e.target.closest('[data-rmfriend]');
+      if (r) { friends = friends.filter((f) => f.pid !== r.dataset.rmfriend); saveFriends(); renderLobby(); }
     });
 
     function showScreen(id) {
@@ -1094,62 +1371,84 @@
       setTimeout(() => banner.classList.remove('show'), 2200);
     }
 
-    $('open-room-editor-btn').addEventListener('click', () => { fillEditorInputs(roomConfig); $('room-editor-modal').classList.remove('hidden'); });
+    $('open-room-editor-btn').addEventListener('click', () => {
+      fillEditorInputs(roomConfig);
+      if (!$('cfg-room-name').value) $('cfg-room-name').value = `Sala de ${profile.name}`.slice(0, 24);
+      $('room-editor-modal').classList.remove('hidden');
+    });
     $('close-editor-btn').addEventListener('click', () => $('room-editor-modal').classList.add('hidden'));
     $('preset-classic-btn').addEventListener('click', () => { roomConfig = structuredClone(CLASSIC_PRESET); fillEditorInputs(roomConfig); });
 
     $('confirm-create-room-btn').addEventListener('click', () => {
-      roomConfig = readEditorInputs(); $('room-editor-modal').classList.add('hidden');
+      roomConfig = readEditorInputs();
+      roomMeta = {
+        name: ($('cfg-room-name').value.trim() || `Sala de ${profile.name}`).slice(0, 24),
+        isPublic: $('cfg-visibility').value === 'public',
+        password: $('cfg-room-pw').value.trim().slice(0, 12),
+      };
+      $('room-editor-modal').classList.add('hidden');
       bannedNicks.clear();
-      const code = generateRoomCode(); currentRoomCode = code;
-      $('invite-box').classList.remove('hidden'); $('invite-url').value = buildInviteUrl(code);
-      $('waiting-code').textContent = code; $('net-status').textContent = '';
+      hostRoom();
+    });
+
+    function hostRoom() {
+      if (typeof Peer === 'undefined') { $('net-status').textContent = 'Sem conexão com o servidor online.'; return; }
+      const code = generateRoomCode(); currentRoomCode = code; currentRoomName = roomMeta.name;
+      $('waiting-code').textContent = code; $('waiting-link').value = buildInviteUrl(code);
+      $('waiting-room-name').textContent = `${roomMeta.name} • ${roomMeta.isPublic ? 'Pública' : 'Privada'}${roomMeta.password ? ' • Com senha' : ''}`;
+      $('net-status').textContent = '';
       mode = 'host'; game.isHost = true; waitingOpponent = true; opponentConnected = false;
       rematchVotes = { p1: false, p2: false };
-      $('hud-room').textContent = `1V1 • ${code}`;
+      $('hud-room').textContent = `1V1 • ${roomMeta.name}`;
       $('admin-bar').classList.remove('hidden');
       $('overlay-banner').classList.add('hidden'); $('paused-banner').classList.add('hidden');
       $('waiting-banner').classList.remove('hidden');
       showScreen('game-screen');
-      net.host(code, { look: profile, config: roomConfig });
-    });
+      net.host(code, { look: profile });
+      lobby.beat();
+    }
+    $('waiting-copy-btn').addEventListener('click', () => copyText($('waiting-link').value, $('waiting-copy-btn'), 'Copiar Link'));
 
-    $('copy-url-btn').addEventListener('click', async () => {
-      await navigator.clipboard.writeText($('invite-url').value);
-      $('copy-url-btn').textContent = 'Copiado!';
-      setTimeout(() => ($('copy-url-btn').textContent = 'Copiar Link'), 1500);
-    });
+    function failJoin(msg) { clearTimeout(joinTimer); net.disconnect(); mode = 'solo'; opponentConnected = false; $('net-status').textContent = msg; }
 
-    $('join-room-btn').addEventListener('click', () => {
-      const code = $('room-code-input').value.trim().toUpperCase();
-      if (!code) return;
-      currentRoomCode = code; $('net-status').textContent = `Conectando à sala ${code}...`;
-      mode = 'guest'; game.isHost = false; waitingOpponent = false;
+    function joinRoom(code, pw = '') {
+      code = (code || '').trim().toUpperCase();
+      if (!code || !$('menu-screen').classList.contains('active')) return;
+      if (typeof Peer === 'undefined') { $('net-status').textContent = 'Sem conexão com o servidor online.'; return; }
+      currentRoomCode = code; mode = 'guest'; game.isHost = false; waitingOpponent = false; opponentConnected = false;
       $('admin-bar').classList.add('hidden');
-      net.join(code, { look: profile });
-    });
+      $('net-status').textContent = `Conectando à sala ${code}...`;
+      clearTimeout(joinTimer);
+      joinTimer = setTimeout(() => { if (mode === 'guest' && !opponentConnected) failJoin('Sala não encontrada ou sem resposta.'); }, 9000);
+      net.join(code, { look: profile, pw });
+    }
+    $('join-room-btn').addEventListener('click', () => joinRoom($('room-code-input').value));
 
-    function startGame(newMode, roomCode = '', cfg = roomConfig) {
-      mode = newMode; currentRoomCode = roomCode;
+    function startGame(newMode, roomCode = '', cfg = roomConfig, roomName = roomMeta.name) {
+      mode = newMode; currentRoomCode = roomCode; currentRoomName = roomName || '';
       game.isHost = newMode !== 'guest';
-      game.p1Look = { ...profile };
+      if (newMode === 'guest') game.p2Look = { ...profile }; else game.p1Look = { ...profile };
       game.reset(cfg); game.setSoloMode(newMode === 'solo');
       rematchVotes = { p1: false, p2: false }; waitingOpponent = false;
-      $('hud-room').textContent = newMode === 'solo' ? 'SOLO VS BOTS' : `1V1 • ${roomCode}`;
+      $('hud-room').textContent = newMode === 'solo' ? 'VS BOTS' : `1V1 • ${currentRoomName || roomCode}`;
       $('admin-bar').classList.toggle('hidden', newMode !== 'host');
       $('waiting-banner').classList.add('hidden'); $('paused-banner').classList.add('hidden'); $('overlay-banner').classList.add('hidden');
-      showScreen('game-screen');
+      showScreen('game-screen'); arenaKey = '';
       if (newMode === 'host' && opponentConnected) {
         const p1 = game.players.find((p) => p.id === 'p1');
         const p2 = game.players.find((p) => p.id === 'p2');
         triggerVsBanner(p1.name, p2.name);
       }
+      lobby.beat();
     }
 
     $('start-solo-btn').addEventListener('click', () => startGame('solo', '', CLASSIC_PRESET));
 
-    net.onOpen = ({ role }) => { if (role === 'guest') startGame('guest', currentRoomCode, roomConfig); };
-    net.onError = () => { if (mode === 'guest') $('net-status').textContent = 'Falha na conexão.'; };
+    net.onOpen = ({ role, connected }) => { if (role === 'guest' && connected) $('net-status').textContent = 'Conectado! Aguardando o host...'; };
+    net.onError = (err) => {
+      if (mode === 'guest' && !opponentConnected) failJoin(err?.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha na conexão.');
+      else if (mode === 'host' && waitingOpponent && err?.type === 'unavailable-id') hostRoom();
+    };
 
     function checkRematchVotes() {
       if (mode === 'solo') { if (rematchVotes.p1) startGame('solo', '', CLASSIC_PRESET); return; }
@@ -1160,31 +1459,38 @@
       }
     }
 
+    function guestGone() {
+      opponentConnected = false; rematchVotes.p2 = false; waitingOpponent = true;
+      $('overlay-banner').classList.add('hidden'); $('paused-banner').classList.add('hidden');
+      $('waiting-code').textContent = currentRoomCode; $('waiting-banner').classList.remove('hidden');
+      lobby.beat();
+    }
+
     net.onData = (msg) => {
       if (msg.type === 'hello') {
+        if (mode === 'guest') { game.updateLook('p1', msg.look || {}); return; }
+        if (mode !== 'host') return;
         const rawNick = (msg.look?.name || 'Jogador 2').trim();
-        if (bannedNicks.has(rawNick.toLowerCase())) {
-          net.send({ type: 'admin_action', action: 'ban' });
-          setTimeout(() => net.disconnect(), 120);
-          return;
-        }
+        const pid = msg.look?.pid;
+        if (roomMeta.password && msg.pw !== roomMeta.password) { net.send({ type: 'admin_action', action: 'badpw' }); net.kick(); return; }
+        if (bannedNicks.has(rawNick.toLowerCase()) || bannedNicks.has(pid)) { net.send({ type: 'admin_action', action: 'ban' }); net.kick(); return; }
         const taken = new Set([profile.name.toLowerCase()]);
         const finalNick = uniqueNick(rawNick, taken);
-        guestNick = finalNick;
-        const look = { ...msg.look, name: finalNick };
+        guestNick = finalNick; guestPid = pid || '';
+        game.updateLook('p2', { ...msg.look, name: finalNick });
         opponentConnected = true;
-        game.updateLook('p2', look);
-        if (mode === 'host') {
-          net.send({ type: 'config', config: roomConfig, assignedName: finalNick });
-          startGame('host', currentRoomCode, roomConfig);
-        }
+        net.send({ type: 'config', config: roomConfig, assignedName: finalNick, roomName: roomMeta.name });
+        startGame('host', currentRoomCode, roomConfig);
       } else if (msg.type === 'config' && mode === 'guest') {
-        opponentConnected = true;
+        clearTimeout(joinTimer); opponentConnected = true;
         if (msg.assignedName) { profile.name = msg.assignedName; $('player-name').value = profile.name; saveProfile(); }
-        roomConfig = msg.config; game.reset(roomConfig); game.setSoloMode(false);
+        roomConfig = msg.config;
+        startGame('guest', currentRoomCode, roomConfig, msg.roomName);
         const p1 = game.players.find((p) => p.id === 'p1');
         const p2 = game.players.find((p) => p.id === 'p2');
         triggerVsBanner(p1.name, p2.name);
+      } else if (msg.type === 'full') {
+        failJoin('A sala está cheia.');
       } else if (msg.type === 'look') {
         game.updateLook(mode === 'host' ? 'p2' : 'p1', msg.look);
       } else if (msg.type === 'input' && mode === 'host') {
@@ -1199,9 +1505,12 @@
       } else if (msg.type === 'rematch_vote') {
         rematchVotes[msg.from] = true; checkRematchVotes();
       } else if (msg.type === 'restart' && mode === 'guest') {
-        startGame('guest', currentRoomCode, roomConfig);
+        startGame('guest', currentRoomCode, roomConfig, currentRoomName);
       } else if (msg.type === 'admin_action' && mode === 'guest') {
-        if (msg.action === 'kick' || msg.action === 'ban') {
+        if (msg.action === 'badpw') {
+          const code = currentRoomCode; failJoin('Senha incorreta ou necessária.');
+          const pw = prompt(`Senha da sala ${code}:`); if (pw) joinRoom(code, pw);
+        } else if (msg.action === 'kick' || msg.action === 'ban') {
           $('net-status').textContent = msg.action === 'ban' ? 'Você foi banido da sala.' : 'Você foi removido da sala.';
           leaveToMenu();
         }
@@ -1209,15 +1518,8 @@
     };
 
     net.onClose = () => {
-      opponentConnected = false; rematchVotes.p2 = false;
-      if (mode === 'host') {
-        waitingOpponent = true; $('overlay-banner').classList.add('hidden'); $('paused-banner').classList.add('hidden');
-        $('waiting-code').textContent = currentRoomCode; $('waiting-banner').classList.remove('hidden');
-      } else if (mode === 'guest') {
-        mode = 'host'; game.isHost = true; waitingOpponent = true;
-        $('admin-bar').classList.remove('hidden'); $('overlay-banner').classList.add('hidden'); $('paused-banner').classList.add('hidden');
-        $('waiting-code').textContent = currentRoomCode; $('waiting-banner').classList.remove('hidden');
-      }
+      if (mode === 'host') guestGone();
+      else if (mode === 'guest') { $('net-status').textContent = opponentConnected ? 'O host saiu da sala.' : 'Conexão encerrada.'; leaveToMenu(); }
     };
 
     // Admin actions
@@ -1232,14 +1534,13 @@
     $('resume-btn').addEventListener('click', () => { if (mode === 'host') $('admin-pause-btn').click(); });
     $('admin-kick-btn').addEventListener('click', () => {
       if (mode !== 'host' || !opponentConnected) return;
-      net.send({ type: 'admin_action', action: 'kick' });
-      setTimeout(() => net.disconnect(), 120);
+      net.send({ type: 'admin_action', action: 'kick' }); net.kick(); guestGone();
     });
     $('admin-ban-btn').addEventListener('click', () => {
       if (mode !== 'host' || !opponentConnected) return;
       if (guestNick) bannedNicks.add(guestNick.toLowerCase());
-      net.send({ type: 'admin_action', action: 'ban' });
-      setTimeout(() => net.disconnect(), 120);
+      if (guestPid) bannedNicks.add(guestPid);
+      net.send({ type: 'admin_action', action: 'ban' }); net.kick(); guestGone();
     });
 
     $('rematch-btn').addEventListener('click', () => {
@@ -1250,8 +1551,9 @@
     });
 
     function leaveToMenu() {
-      net.disconnect(); waitingOpponent = false; opponentConnected = false; game.paused = false;
-      $('admin-bar').classList.add('hidden'); showScreen('menu-screen');
+      clearTimeout(joinTimer); net.disconnect(); mode = 'solo'; waitingOpponent = false; opponentConnected = false; game.paused = false;
+      ['admin-bar', 'waiting-banner', 'paused-banner', 'overlay-banner'].forEach((id) => $(id).classList.add('hidden'));
+      showScreen('menu-screen'); lobby.beat();
     }
     $('leave-btn').addEventListener('click', leaveToMenu);
     $('waiting-leave-btn').addEventListener('click', leaveToMenu);
@@ -1273,18 +1575,22 @@
     });
 
     const urlRoom = new URLSearchParams(window.location.search).get('room');
-    if (urlRoom) { $('room-code-input').value = urlRoom.toUpperCase(); document.querySelector('.tab[data-mode="online"]').click(); }
+    if (urlRoom) { $('room-code-input').value = urlRoom.toUpperCase(); setTimeout(() => joinRoom(urlRoom), 400); }
 
     let last = performance.now(), netAcc = 0, inputAcc = 0, lastSentInput = '';
 
     function tickSimulation(dt, nowSec) {
       if (!$('game-screen').classList.contains('active')) return;
       const isSolo = mode === 'solo';
+      const g = pollPad();
+      if (g.bomb && !padPrev.bomb) localBombEdge = true;
+      if (g.det && !padPrev.det) localDetonateEdge = true;
+      padPrev = g;
       const localInput = {
-        up: keys.has('KeyW') || keys.has('ArrowUp'),
-        down: keys.has('KeyS') || keys.has('ArrowDown'),
-        left: keys.has('KeyA') || keys.has('ArrowLeft'),
-        right: keys.has('KeyD') || keys.has('ArrowRight'),
+        up: keys.has('KeyW') || keys.has('ArrowUp') || g.up,
+        down: keys.has('KeyS') || keys.has('ArrowDown') || g.down,
+        left: keys.has('KeyA') || keys.has('ArrowLeft') || g.left,
+        right: keys.has('KeyD') || keys.has('ArrowRight') || g.right,
         bombPressed: localBombEdge,
         detonatePressed: localDetonateEdge,
       };
@@ -1332,14 +1638,7 @@
         timerEl.textContent = `${mins}:${secs}`;
         timerEl.classList.toggle('urgent', game.timeLeft < 30);
 
-        const visiblePlayers = game.players.filter((p) => isSolo ? p.id !== 'p2' : !p.isBot);
-        $('hud-players').innerHTML = visiblePlayers.map((p) => `
-          <div class="player-card ${p.alive ? '' : 'dead'}">
-            <span class="player-dot" style="background:${p.color}"></span>
-            <strong>${p.name}</strong>
-            <span>${p.alive ? `❤️ ${p.lives}` : 'KO'}</span>
-          </div>
-        `).join('');
+        fitArena();
 
         if (!waitingOpponent && game.gameOver) {
           $('overlay-title').textContent = `Vencedor: ${game.winner}`;
